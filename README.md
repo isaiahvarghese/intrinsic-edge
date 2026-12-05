@@ -37,6 +37,9 @@ npm install
 npm run dev            # http://localhost:3000
 ```
 
+Hosted deployments: set `FINNHUB_API_KEY` and `SEC_USER_AGENT` on the backend. Yahoo
+rejects many cloud servers. Check Finnhub's licence terms before showing its data publicly.
+
 `INTRINSIC_OFFLINE=1` uses only the snapshots. `BACKEND_URL` points the frontend elsewhere.
 
 ## API

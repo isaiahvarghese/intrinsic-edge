@@ -11,14 +11,14 @@ from pathlib import Path
 
 from engine.dcf import compute_wacc
 
-from . import sec, yahoo
+from . import finnhub, sec, yahoo
 from .normalize import (baseline_assumptions, historical_averages, invested_capital,
                         presets)
 
 log = logging.getLogger("intrinsicedge")
 DATA = Path(__file__).resolve().parent.parent / "data"
 TICKER_RE = re.compile(r"^[A-Z]{1,5}([.-][A-Z])?$")
-LIVE_TIMEOUT = float(os.getenv("LIVE_TIMEOUT", "12"))
+LIVE_TIMEOUT = float(os.getenv("LIVE_TIMEOUT", "30"))
 TTL = 15 * 60
 _cache: dict[str, tuple[float, dict]] = {}
 _pool = ThreadPoolExecutor(max_workers=4)
@@ -29,13 +29,20 @@ class DataUnavailable(Exception):
 
 
 def _fetch_live(ticker: str) -> dict:
-    market = yahoo.fetch_market(ticker)
+    if finnhub.api_key():
+        market, quotes = finnhub.fetch_market(ticker), "Finnhub"
+    else:
+        market, quotes = yahoo.fetch_market(ticker), "yfinance"
     warnings: list[str] = []
     try:
-        statements, source = sec.fetch_company_facts(ticker), "SEC EDGAR + yfinance"
+        statements, source = sec.fetch_company_facts(ticker), f"SEC EDGAR + {quotes}"
     except Exception as exc:  # any SEC failure falls through to yfinance
         warnings.append(f"SEC EDGAR unavailable ({exc}); statements are from yfinance.")
-        statements, source = yahoo.fetch_statements(ticker), "yfinance"
+        try:
+            statements = yahoo.fetch_statements(ticker)
+        except Exception as fallback:  # report both reasons, not just the last
+            raise RuntimeError(f"SEC EDGAR: {exc}; yfinance: {fallback}") from exc
+        source = quotes if quotes == "yfinance" else f"yfinance statements + {quotes} prices"
 
     raw = {**statements, **{k: v for k, v in market.items() if k != "name"},
            "ticker": ticker, "name": market["name"], "source": source}
@@ -53,6 +60,8 @@ def _fetch_live(ticker: str) -> dict:
     for key in ("da", "capex", "sbc", "current_assets"):
         if all(h.get(key) is None for h in raw["history"]):
             warnings.append(f"No '{key}' data found; treated as zero.")
+    if not raw.get("total_debt"):
+        warnings.append("No debt found in the filings data; check the balance sheet.")
     if not raw.get("diluted_shares"):
         raise ValueError("no share count")
     raw["notes"] = warnings
@@ -100,7 +109,7 @@ def get_financials(ticker: str) -> dict:
     raw = _load_fallback(ticker)
     if raw is None:
         raise DataUnavailable(f"Could not load {ticker}: {error}")
-    raw["notes"] = [f"Live data unavailable. Showing a saved snapshot ({raw['as_of']}).",
+    raw["notes"] = [f"Live data unavailable ({error}). Showing a saved snapshot ({raw['as_of']}).",
                     *raw.get("notes", [])]
     data = _enrich(raw)
     # Cache briefly so an outage doesn't cost a timeout on every slider move.

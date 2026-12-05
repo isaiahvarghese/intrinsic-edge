@@ -34,6 +34,7 @@ def _fake_yfinance():
 def test_yfinance_fallback_when_sec_fails(monkeypatch):
     monkeypatch.setitem(sys.modules, "yfinance", _fake_yfinance())
     monkeypatch.delenv("INTRINSIC_OFFLINE", raising=False)
+    monkeypatch.delenv("FINNHUB_API_KEY", raising=False)
     monkeypatch.setattr(sec, "USER_AGENT", "")
     ingestion._cache.clear()
     d = ingestion.get_financials("FAKE")
