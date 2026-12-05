@@ -1,0 +1,70 @@
+{
+  "ticker": "MSFT",
+  "name": "Microsoft Corporation",
+  "price": 492.85,
+  "beta": 1.05,
+  "risk_free_rate": 0.0508,
+  "preferred_stock": 0,
+  "minority_interest": 0,
+  "as_of": "2026-11-27 close (10Y yield: 2026-12-03)",
+  "cash_and_securities": 76843,
+  "total_debt": 40294,
+  "interest_expense": 3051,
+  "diluted_shares": 7453,
+  "history": [
+    {
+      "period_end": "2024-06-30",
+      "revenue": 245122,
+      "ebit": 109433,
+      "pretax_income": 107787,
+      "tax_expense": 19651,
+      "da": 20958,
+      "capex": 44477,
+      "sbc": 10734,
+      "current_assets": null,
+      "current_liabilities": null,
+      "cash": null,
+      "short_term_investments": null,
+      "short_term_debt": null
+    },
+    {
+      "period_end": "2025-06-30",
+      "revenue": 281724,
+      "ebit": 128528,
+      "pretax_income": 123627,
+      "tax_expense": 21795,
+      "da": 29433,
+      "capex": 64551,
+      "sbc": 11974,
+      "current_assets": 191131,
+      "current_liabilities": 141218,
+      "cash": 30242,
+      "short_term_investments": 64323,
+      "short_term_debt": 2999
+    },
+    {
+      "period_end": "2026-06-30",
+      "revenue": 331839,
+      "ebit": 155237,
+      "pretax_income": 165934,
+      "tax_expense": 32185,
+      "da": 38534,
+      "capex": 115948,
+      "sbc": 12405,
+      "current_assets": 207710,
+      "current_liabilities": 168825,
+      "cash": 20935,
+      "short_term_investments": 55908,
+      "short_term_debt": 9227
+    }
+  ],
+  "notes": [
+    "Statements: FY2026 10-K (year ended 2026-06-30).",
+    "Equity investments are left out of cash."
+  ],
+  "sources": [
+    "https://www.sec.gov/Archives/edgar/data/0000789019/000119312526323660/msft-20260630.htm",
+    "https://stockanalysis.com/stocks/msft/statistics/",
+    "https://treasurycalculator.com/treasury-yields"
+  ]
+}

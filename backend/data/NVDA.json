@@ -1,0 +1,71 @@
+{
+  "ticker": "NVDA",
+  "name": "NVIDIA Corporation",
+  "price": 150.49,
+  "beta": 2.25,
+  "risk_free_rate": 0.0508,
+  "preferred_stock": 0,
+  "minority_interest": 0,
+  "as_of": "2026-11-27 close (10Y yield: 2026-12-03)",
+  "cash_and_securities": 97730,
+  "total_debt": 38150,
+  "interest_expense": null,
+  "diluted_shares": 24514,
+  "history": [
+    {
+      "period_end": "2024-01-28",
+      "revenue": 60922,
+      "ebit": 32972,
+      "pretax_income": 33818,
+      "tax_expense": 4058,
+      "da": 1508,
+      "capex": 1069,
+      "sbc": 3549,
+      "current_assets": null,
+      "current_liabilities": null,
+      "cash": null,
+      "short_term_investments": null,
+      "short_term_debt": null
+    },
+    {
+      "period_end": "2025-01-26",
+      "revenue": 130497,
+      "ebit": 81453,
+      "pretax_income": 84026,
+      "tax_expense": 11146,
+      "da": 1864,
+      "capex": 3236,
+      "sbc": 4737,
+      "current_assets": 80126,
+      "current_liabilities": 18047,
+      "cash": 8589,
+      "short_term_investments": 34621,
+      "short_term_debt": 0
+    },
+    {
+      "period_end": "2026-01-25",
+      "revenue": 215938,
+      "ebit": 130387,
+      "pretax_income": 141450,
+      "tax_expense": 21383,
+      "da": 2843,
+      "capex": 6042,
+      "sbc": 6386,
+      "current_assets": 125605,
+      "current_liabilities": 32163,
+      "cash": 10605,
+      "short_term_investments": 51951,
+      "short_term_debt": 999
+    }
+  ],
+  "notes": [
+    "Statements: FY2026 10-K (year ended 2026-01-25), so growth does not include later quarters.",
+    "Cash and total debt are the newer totals shown by stockanalysis.com (2026-11-29), not the 10-K balance sheet.",
+    "Interest expense predates the newer debt, so cost of debt uses risk-free + 1.5%."
+  ],
+  "sources": [
+    "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm",
+    "https://stockanalysis.com/stocks/nvda/statistics/",
+    "https://treasurycalculator.com/treasury-yields"
+  ]
+}

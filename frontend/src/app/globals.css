@@ -1,0 +1,4 @@
+@import "tailwindcss";
+
+body { background: #f6f7f9; color: #14171f; font-variant-numeric: tabular-nums; }
+input[type="range"] { accent-color: #2a78d6; }
