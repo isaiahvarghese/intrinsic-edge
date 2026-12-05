@@ -36,6 +36,10 @@ INSTANT = {
     "short_borrowings": ["ShortTermBorrowings"],
     "ltd_current": ["LongTermDebtCurrent"],
     "ltd_noncurrent": ["LongTermDebtNoncurrent"],
+    "net_ppe": ["PropertyPlantAndEquipmentNet",
+                "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization"],
+    "goodwill": ["Goodwill"],
+    "intangibles": ["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"],
     "preferred_stock": ["PreferredStockValue"],
     "minority_interest": ["MinorityInterest"],
 }

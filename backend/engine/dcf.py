@@ -12,6 +12,23 @@ import numpy as np
 
 YEARS = 5
 G_MIN, G_MAX = 0.01, 0.04
+STATUTORY_TAX = 0.21
+STRUCTURAL_TAX_FLOOR = 0.155
+RONIC_CAP_MULTIPLE = 2.0
+RONIC_FALLBACK_MULTIPLE = 1.25
+
+
+def target_tax_rate(effective: float) -> float:
+    """Year 5 tax rate, tiered on the historical effective rate.
+
+    Below 0% or above 25%: outlier, normalise to 21%. From 0% to under 15%:
+    rise to 15.5%. From 15% to 25%: hold the company's own rate.
+    """
+    if effective < 0 or effective > 0.25:
+        return STATUTORY_TAX
+    if effective < 0.15:
+        return STRUCTURAL_TAX_FLOOR
+    return effective
 MIN_SPREAD = 0.005  # WACC must exceed terminal g by at least this much
 
 
@@ -21,17 +38,22 @@ class Assumptions:
     growth_y5: float
     margin_y1: float
     margin_y5: float
-    tax_rate: float
+    tax_rate: float              # Year 1; fades linearly to tax_rate_y5
     da_pct: float
     capex_pct: float
     nwc_pct: float               # change in NWC as a share of change in revenue
     sbc_pct: float = 0.0
     terminal_g: float = 0.025
-    sbc_as_cash: bool = True
+    # Off by default: GAAP operating margin already includes SBC expense, so
+    # turning this on deducts it a second time (a deliberate stress test).
+    sbc_as_cash: bool = False
     mid_year: bool = True
-    # "steady_state": CapEx converges toward D&A before the perpetuity.
-    # "carry_forward": FCFF(N+1) = FCFF(N) x (1+g), the spreadsheet shortcut.
-    terminal_method: str = "steady_state"
+    tax_rate_y5: float | None = None  # None: tiered from tax_rate
+    # "value_driver": NOPAT(6) x (1 - g/RONIC) / (WACC - g).
+    # "carry_forward": FCFF(6) = FCFF(5) x (1+g), kept for the spreadsheet benchmark.
+    terminal_method: str = "value_driver"
+    terminal_roic: float | None = None  # RONIC override; None derives it
+    invested_capital: float | None = None  # latest balance sheet, $M
     growth_path: tuple[float, ...] | None = None  # overrides the linear fade
     margin_path: tuple[float, ...] | None = None
     round_dp: int | None = None  # round each line item, as a spreadsheet model would
@@ -41,6 +63,10 @@ class Assumptions:
 
     def margins(self) -> np.ndarray:
         return _path(self.margin_path, self.margin_y1, self.margin_y5)
+
+    def tax_rates(self) -> np.ndarray:
+        end = target_tax_rate(self.tax_rate) if self.tax_rate_y5 is None else self.tax_rate_y5
+        return np.linspace(self.tax_rate, end, YEARS)
 
 
 @dataclass(frozen=True)
@@ -110,31 +136,41 @@ def run_core(base_revenue: float, a: Assumptions, bridge: Bridge,
     prior = np.concatenate([np.full((len(revenue), 1), base_revenue), revenue[:, :-1]], axis=1)
 
     ebit = r(revenue * margins)
-    nopat = r(np.where(ebit > 0, ebit * (1 - a.tax_rate), ebit))  # no tax credit on losses
+    nopat = r(np.where(ebit > 0, ebit * (1 - a.tax_rates()), ebit))  # no tax credit on losses
     da = r(revenue * a.da_pct)
     capex = r(revenue * a.capex_pct)
     dnwc = r((revenue - prior) * a.nwc_pct)
     sbc = r(revenue * a.sbc_pct) if a.sbc_as_cash else np.zeros_like(revenue)
     fcff = r(nopat + da - capex - dnwc - sbc)
 
+    # Mid-year: 0.5, 1.5, 2.5, 3.5, 4.5
     period = np.arange(1, YEARS + 1) - (0.5 if a.mid_year else 0.0)
     pv_fcff = r(fcff / (1 + wacc[:, None]) ** period)
 
-    rev_t = revenue[:, -1] * (1 + terminal_g)
+    # Invested capital rolled forward by net reinvestment over Years 1-5.
+    if a.invested_capital is not None and a.invested_capital > 0:
+        capital_5 = a.invested_capital + (capex - da + dnwc).sum(axis=1)
+    else:
+        capital_5 = np.full_like(wacc, np.nan)
+    usable = capital_5 > 0  # False for NaN too
+    roic_5 = np.where(usable, nopat[:, -1] / np.where(usable, capital_5, 1.0), np.nan)
+    if a.terminal_roic is not None:
+        ronic = np.full_like(wacc, a.terminal_roic)
+    else:
+        ronic = np.where(usable, np.clip(roic_5, wacc, RONIC_CAP_MULTIPLE * wacc),
+                         RONIC_FALLBACK_MULTIPLE * wacc)
+
+    nopat_t = nopat[:, -1] * (1 + terminal_g)
     if a.terminal_method == "carry_forward":
         fcff_t = r(fcff[:, -1] * (1 + terminal_g))
-        capex_pct_t = a.capex_pct
-    elif a.terminal_method == "steady_state":
-        # Net CapEx (CapEx - D&A) shrinks in proportion to how far growth slows
-        # from the Stage 1 average to g. It never grows.
-        avg_growth = np.maximum(growth.mean(axis=1), 1e-9)
-        fade = np.clip(terminal_g / avg_growth, 0.0, 1.0)
-        capex_pct_t = a.da_pct + (a.capex_pct - a.da_pct) * fade
-        sbc_t = a.sbc_pct if a.sbc_as_cash else 0.0
-        ebit_t = rev_t * margins[:, -1]
-        fcff_t = r(ebit_t - np.maximum(ebit_t, 0) * a.tax_rate
-                   + rev_t * (a.da_pct - capex_pct_t - sbc_t)
-                   - (rev_t - revenue[:, -1]) * a.nwc_pct)
+        ronic = reinvest_rate = np.full_like(wacc, np.nan)  # not used by this method
+    elif a.terminal_method == "value_driver":
+        if np.any(ronic <= terminal_g):
+            raise ValueError("terminal RONIC must be greater than terminal growth")
+        reinvest_rate = terminal_g / ronic
+        # SBC toggle (off by default) applies to the terminal year as well.
+        sbc_t = revenue[:, -1] * (1 + terminal_g) * a.sbc_pct if a.sbc_as_cash else 0.0
+        fcff_t = r(nopat_t * (1 - reinvest_rate) - sbc_t)
     else:
         raise ValueError(f"unknown terminal_method {a.terminal_method!r}")
 
@@ -142,17 +178,33 @@ def run_core(base_revenue: float, a: Assumptions, bridge: Bridge,
     if np.any(spread <= 0):
         raise ValueError("WACC must be greater than terminal growth")
     tv = r(fcff_t / spread)
-    # TV is a value at the end of year N, so it is discounted N full years.
+    # TV is discounted a full 5 years, also under mid-year discounting.
     pv_tv = r(tv / (1 + wacc) ** YEARS)
     ev = pv_fcff.sum(axis=1) + pv_tv
     equity = ev + bridge.net_claims
     return {
         "revenue": revenue, "ebit": ebit, "nopat": nopat, "da": da, "capex": capex,
         "dnwc": dnwc, "sbc": sbc, "fcff": fcff, "pv_fcff": pv_fcff,
-        "terminal_fcff": fcff_t, "terminal_capex_pct": np.broadcast_to(capex_pct_t, fcff_t.shape),
+        "terminal_fcff": fcff_t, "terminal_nopat": nopat_t,
+        "terminal_roic": ronic, "terminal_reinvestment_rate": reinvest_rate,
+        "year5_roic": roic_5, "invested_capital_y5": capital_5,
         "terminal_value": tv, "pv_terminal": pv_tv, "ev": ev, "equity": equity,
         "per_share": equity / bridge.shares,
     }
+
+
+def _ronic_source(a: Assumptions, roic_5: float, wacc: float) -> str:
+    if a.terminal_method != "value_driver":
+        return "not used"
+    if a.terminal_roic is not None:
+        return "set manually"
+    if np.isnan(roic_5):
+        return "fallback: 1.25 x WACC (no usable invested capital)"
+    if roic_5 > RONIC_CAP_MULTIPLE * wacc:
+        return "capped at 2 x WACC"
+    if roic_5 < wacc:
+        return "floored at WACC"
+    return "Year 5 ROIC"
 
 
 def value_company(base_revenue: float, a: Assumptions, bridge: Bridge,
@@ -169,6 +221,7 @@ def value_company(base_revenue: float, a: Assumptions, bridge: Bridge,
     keys = ("revenue", "ebit", "nopat", "da", "capex", "dnwc", "sbc", "fcff", "pv_fcff")
     table = [
         {"year": t + 1, "growth": float(growth[t]), "margin": float(margins[t]),
+         "tax_rate": float(a.tax_rates()[t]),
          **{k: float(c[k][0, t]) for k in keys}}
         for t in range(YEARS)
     ]
@@ -178,7 +231,11 @@ def value_company(base_revenue: float, a: Assumptions, bridge: Bridge,
         "projections": table,
         "wacc": wacc, "terminal_g": g,
         "terminal_fcff": float(c["terminal_fcff"][0]),
-        "terminal_capex_pct": float(c["terminal_capex_pct"][0]),
+        **{k: None if np.isnan(c[k][0]) else float(c[k][0])
+           for k in ("terminal_roic", "terminal_reinvestment_rate",
+                     "year5_roic", "invested_capital_y5")},
+        "ronic_source": _ronic_source(a, float(c["year5_roic"][0]), wacc),
+        "terminal_nopat": float(c["terminal_nopat"][0]),
         "terminal_value": tv, "pv_terminal": float(c["pv_terminal"][0]),
         "pv_stage1": float(c["pv_fcff"][0].sum()),
         "terminal_share_of_ev": float(c["pv_terminal"][0]) / ev if ev > 0 else None,

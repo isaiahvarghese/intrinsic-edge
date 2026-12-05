@@ -2,6 +2,7 @@ export type Controls = {
   growth_y1: number; growth_y5: number | null; margin_y5: number; wacc: number;
   terminal_g: number; capex_pct: number; da_pct: number; nwc_pct: number;
   sbc_as_cash: boolean; mid_year: boolean;
+  terminal_roic: number | null; // RONIC override; null: derived by the API
 };
 
 export type Preset = { growth_y1: number; margin_y5: number; wacc: number };
@@ -9,13 +10,13 @@ export type Preset = { growth_y1: number; margin_y5: number; wacc: number };
 export type Financials = {
   ticker: string; name: string; price: number; source: string; as_of: string;
   notes: string[]; beta: number; risk_free_rate: number;
-  baseline: Omit<Controls, "wacc" | "sbc_as_cash" | "mid_year"> & { growth_y5: number };
+  baseline: Omit<Controls, "wacc" | "sbc_as_cash" | "mid_year" | "terminal_roic"> & { growth_y5: number };
   wacc: { wacc: number; cost_of_equity: number; cost_of_debt: number };
   presets: Record<"conservative" | "base" | "high_conviction", Preset>;
 };
 
 export type Row = {
-  year: number; growth: number; margin: number; revenue: number; ebit: number;
+  year: number; growth: number; margin: number; tax_rate: number; revenue: number; ebit: number;
   nopat: number; da: number; capex: number; dnwc: number; sbc: number;
   fcff: number; pv_fcff: number;
 };
@@ -29,7 +30,9 @@ export type Valuation = {
   dcf: {
     value_per_share: number; enterprise_value: number; equity_value: number;
     implied_exit_ev_ebitda: number | null; terminal_share_of_ev: number | null;
-    terminal_fcff: number; terminal_capex_pct: number; projections: Row[];
+    terminal_fcff: number; terminal_nopat: number; terminal_roic: number;
+    terminal_reinvestment_rate: number; projections: Row[];
+    year5_roic: number | null; invested_capital_y5: number | null; ronic_source: string;
   };
   monte_carlo: {
     execution_ms: number; probability_undervalued: number;

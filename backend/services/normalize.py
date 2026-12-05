@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from engine.dcf import target_tax_rate
+
 
 def _mean(values: list[float], default: float) -> float:
     return float(np.mean(values)) if values else default
@@ -19,6 +21,15 @@ def _nwc(h: dict) -> float | None:
         return None
     return ((h["current_assets"] - (h.get("cash") or 0) - (h.get("short_term_investments") or 0))
             - (h["current_liabilities"] - (h.get("short_term_debt") or 0)))
+
+
+def invested_capital(history: list[dict]) -> float | None:
+    """Latest operating invested capital: non-cash NWC + net PP&E + goodwill + intangibles."""
+    last = max(history, key=lambda x: x["period_end"])
+    nwc = _nwc(last)
+    if nwc is None or last.get("net_ppe") is None:
+        return None
+    return nwc + last["net_ppe"] + (last.get("goodwill") or 0) + (last.get("intangibles") or 0)
 
 
 def historical_averages(history: list[dict]) -> dict:
@@ -57,6 +68,8 @@ def baseline_assumptions(avg: dict) -> dict:
         "margin_y1": clip(latest, -0.3, 0.75),
         "margin_y5": clip((latest + avg["operating_margin"]) / 2, -0.3, 0.75),
         "tax_rate": clip(avg["tax_rate"], 0.0, 0.35),
+        # Tier on the unclipped rate so negative outliers normalise to 21%.
+        "tax_rate_y5": target_tax_rate(avg["tax_rate"]),
         "da_pct": clip(avg["da_pct"], 0.0, 0.4),
         "capex_pct": clip(avg["capex_pct"], 0.0, 0.5),
         "nwc_pct": clip(avg["nwc_pct"], -0.2, 0.4),

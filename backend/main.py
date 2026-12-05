@@ -21,13 +21,15 @@ class Overrides(BaseModel):
     margin_y1: float | None = Field(None, ge=-0.5, le=0.9)
     margin_y5: float | None = Field(None, ge=-0.5, le=0.9)
     tax_rate: float | None = Field(None, ge=0, le=0.6)
+    tax_rate_y5: float | None = Field(None, ge=0, le=0.6)
     da_pct: float | None = Field(None, ge=0, le=0.6)
     capex_pct: float | None = Field(None, ge=0, le=0.8)
     nwc_pct: float | None = Field(None, ge=-1, le=1)
     sbc_pct: float | None = Field(None, ge=0, le=0.6)
     terminal_g: float | None = Field(None, ge=0.01, le=0.04)
     wacc: float | None = Field(None, ge=0.03, le=0.4)
-    sbc_as_cash: bool = True
+    terminal_roic: float | None = Field(None, ge=0.05, le=1.0)  # RONIC; null: derived
+    sbc_as_cash: bool = False
     mid_year: bool = True
 
 
@@ -44,7 +46,9 @@ def _inputs(req: ValuationRequest):
     # If only Year 1 growth moves, keep the baseline fade ratio for Year 5.
     if "growth_y1" in o and "growth_y5" not in o:
         base["growth_y5"] = min(max(o["growth_y1"] * 0.4, 0.025), 0.15)
-    a = Assumptions(**{**base, **o})
+    if "tax_rate" in o and "tax_rate_y5" not in o:
+        base["tax_rate_y5"] = None  # re-tier from the overridden Year 1 rate
+    a = Assumptions(**{**base, **o}, invested_capital=data["invested_capital"])
     bridge = Bridge(cash=data["cash_and_securities"], debt=data["total_debt"],
                     preferred=data["preferred_stock"], minority=data["minority_interest"],
                     shares=data["diluted_shares"])

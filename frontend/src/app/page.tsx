@@ -20,7 +20,8 @@ const controlsFrom = (f: Financials): Controls => ({
   capex_pct: f.baseline.capex_pct,
   da_pct: f.baseline.da_pct,
   nwc_pct: f.baseline.nwc_pct,
-  sbc_as_cash: true,
+  terminal_roic: null,
+  sbc_as_cash: false,
   mid_year: true,
 });
 
@@ -123,6 +124,7 @@ export default function Dashboard() {
           </div>
 
           {result ? <Verdict r={result} /> : !error && <Card><p>Calculating…</p></Card>}
+          {result && <Heatmap r={result} />}
 
           <Card title="Your assumptions" hint="Starting values come from this company's own history, not analyst forecasts.">
             <div className="mb-4 flex flex-wrap gap-2">
@@ -144,7 +146,7 @@ export default function Dashboard() {
             </div>
             <div className="grid gap-6 md:grid-cols-3">
               <Slider big label="Revenue growth (Year 1)" help="How fast sales grow next year. Growth slows in later years."
-                value={controls.growth_y1} min={-0.2} max={Math.max(0.6, controls.growth_y1)}
+                value={controls.growth_y1} min={-0.2} max={Math.max(1.1, controls.growth_y1)}
                 onChange={(v) => set({ growth_y1: v, growth_y5: null })} />
               <Slider big label="Target operating margin" help="Cents of operating profit per dollar of sales by Year 5."
                 value={controls.margin_y5} min={-0.1} max={0.75} onChange={(v) => set({ margin_y5: v })} />
@@ -165,9 +167,22 @@ export default function Dashboard() {
                 <Slider label="ΔNWC % of new revenue" help="Cash tied up in inventory and receivables as sales grow."
                   value={controls.nwc_pct} min={Math.min(-0.2, controls.nwc_pct)} max={Math.max(0.4, controls.nwc_pct)} onChange={(v) => set({ nwc_pct: v })} />
               </div>
+              <div className="mt-5 grid gap-2 md:grid-cols-2 lg:grid-cols-4">
+                <Slider label="Terminal RONIC" help="Return on new money invested after Year 5. Higher means growth costs less."
+                  value={controls.terminal_roic ?? result?.dcf.terminal_roic ?? controls.wacc * 1.25} min={0.05}
+                  max={Math.max(0.5, controls.terminal_roic ?? controls.wacc * 2)}
+                  onChange={(v) => set({ terminal_roic: v })} />
+                <div className="self-center text-sm text-slate-600">
+                  {controls.terminal_roic === null ? `Automatic: ${result?.dcf.ronic_source ?? "…"}` : (
+                    <button className="underline" onClick={() => set({ terminal_roic: null })}>
+                      Reset to automatic
+                    </button>
+                  )}
+                </div>
+              </div>
               <div className="mt-4 flex flex-wrap gap-6 text-sm">
                 <Toggle label="Treat SBC as cash expense" checked={controls.sbc_as_cash} onChange={(v) => set({ sbc_as_cash: v })}
-                  help="Stock-based pay costs no cash today but shrinks your slice of the company. Leaving this on is the cautious choice." />
+                  help="Reported operating margin already counts stock-based pay as an expense. Turning this on subtracts it a second time, as a harsh stress test." />
                 <Toggle label="Mid-year discounting" checked={controls.mid_year} onChange={(v) => set({ mid_year: v })}
                   help="Cash arrives throughout the year, not all on December 31." />
               </div>
@@ -175,12 +190,7 @@ export default function Dashboard() {
             </details>
           </Card>
 
-          {result && (
-            <div className="grid gap-5 lg:grid-cols-2">
-              <Histogram r={result} />
-              <Heatmap r={result} />
-            </div>
-          )}
+          {result && <Histogram r={result} />}
         </>
       )}
       <p className="pb-4 text-xs text-slate-500">
@@ -282,6 +292,7 @@ function Projections({ r }: { r: Valuation }) {
   const lines: [string, (x: (typeof rows)[number]) => string][] = [
     ["Revenue growth", (x) => pct(x.growth)], ["Revenue", (x) => millions(x.revenue)],
     ["Operating margin", (x) => pct(x.margin)], ["EBIT", (x) => millions(x.ebit)],
+    ["Tax rate", (x) => pct(x.tax_rate)],
     ["NOPAT", (x) => millions(x.nopat)], ["+ D&A", (x) => millions(x.da)],
     ["− CapEx", (x) => millions(x.capex)], ["− Change in NWC", (x) => millions(x.dnwc)],
     ["− SBC", (x) => millions(x.sbc)], ["Free cash flow (FCFF)", (x) => millions(x.fcff)],
@@ -291,9 +302,11 @@ function Projections({ r }: { r: Valuation }) {
     <div className="mt-5 overflow-x-auto">
       <table className="w-full min-w-[560px] text-right text-sm">
         <caption className="pb-2 text-left text-slate-600">
-          $ millions. Terminal-year FCFF {millions(r.dcf.terminal_fcff)}, CapEx converged
-          to {pct(r.dcf.terminal_capex_pct)} of revenue. Enterprise value {millions(r.dcf.enterprise_value)},
+          $ millions. Terminal year: NOPAT {millions(r.dcf.terminal_nopat)}, reinvestment
+          rate {pct(r.dcf.terminal_reinvestment_rate)} (g ÷ RONIC of {pct(r.dcf.terminal_roic)}),
+          FCFF {millions(r.dcf.terminal_fcff)}. Enterprise value {millions(r.dcf.enterprise_value)},
           equity value {millions(r.dcf.equity_value)}.
+          {r.dcf.year5_roic !== null && ` Year 5 ROIC ${pct(r.dcf.year5_roic)}.`}
         </caption>
         <thead>
           <tr className="border-b border-slate-300">

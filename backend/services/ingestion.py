@@ -12,7 +12,8 @@ from pathlib import Path
 from engine.dcf import compute_wacc
 
 from . import sec, yahoo
-from .normalize import baseline_assumptions, historical_averages, presets
+from .normalize import (baseline_assumptions, historical_averages, invested_capital,
+                        presets)
 
 log = logging.getLogger("intrinsicedge")
 DATA = Path(__file__).resolve().parent.parent / "data"
@@ -74,6 +75,7 @@ def _enrich(raw: dict) -> dict:
     return {**raw, "market_cap": market_cap,
             "base_revenue": sorted(raw["history"], key=lambda h: h["period_end"])[-1]["revenue"],
             "averages": avg, "baseline": base, "wacc": wacc,
+            "invested_capital": invested_capital(raw["history"]),
             "presets": presets(base, wacc["wacc"])}
 
 

@@ -67,6 +67,9 @@ def fetch_statements(ticker: str, years: int = 5) -> dict:
             "long_term_investments": _get(bs, col, "Available For Sale Securities"),
             "short_term_debt": _get(bs, col, "Current Debt And Capital Lease Obligation", "Current Debt"),
             "total_debt": _get(bs, col, "Total Debt"),
+            "net_ppe": _get(bs, col, "Net PPE"),
+            "goodwill": _get(bs, col, "Goodwill"),
+            "intangibles": _get(bs, col, "Other Intangible Assets"),
             "preferred_stock": _get(bs, col, "Preferred Stock"),
             "minority_interest": _get(bs, col, "Minority Interest"),
         }

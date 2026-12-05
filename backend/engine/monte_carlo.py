@@ -5,32 +5,48 @@ import time
 
 import numpy as np
 
-from .dcf import MIN_SPREAD, YEARS, Assumptions, Bridge, clamp_g, run_core
+from .dcf import (G_MAX, G_MIN, MIN_SPREAD, YEARS, Assumptions, Bridge, clamp_g,
+                  run_core)
+
+
+# Order: revenue growth, operating margin, WACC, terminal growth.
+CORRELATION = np.array([
+    [1.00, 0.60, -0.30, 0.15],
+    [0.60, 1.00, -0.20, 0.00],
+    [-0.30, -0.20, 1.00, 0.00],
+    [0.15, 0.00, 0.00, 1.00],
+])
+CHOLESKY = np.linalg.cholesky(CORRELATION)  # raises if not positive definite
+
+
+def correlated_shocks(rng: np.random.Generator, n: int, sds) -> np.ndarray:
+    """(n, 4) zero-mean multivariate normal draws with CORRELATION."""
+    return rng.standard_normal((n, 4)) @ CHOLESKY.T * np.asarray(sds)
 
 
 def simulate(base_revenue: float, a: Assumptions, bridge: Bridge, wacc: float,
              price: float, n: int = 10_000, seed: int | None = 42,
              growth_sd: float = 0.03, margin_sd: float = 0.025,
-             wacc_half_width: float = 0.015, bins: int = 40) -> dict:
-    """Sample one growth shift and one margin shift per run (normal), WACC (triangular).
+             wacc_sd: float = 0.006, g_sd: float = 0.005, bins: int = 40) -> dict:
+    """Correlated draws of growth, margin, WACC and terminal growth.
 
-    Shifts are shared across years: a company that beats in Year 1 tends to keep
-    beating. Independent yearly draws would average out and understate risk.
-    Draws are independent of each other (no correlation is modelled).
+    Growth and margin shocks are shared across Years 1-5: a company that beats
+    in Year 1 tends to keep beating. Limits applied after sampling weaken the
+    correlations slightly when many draws hit them.
     """
     start = time.perf_counter()
     rng = np.random.default_rng(seed)
-    g = clamp_g(a.terminal_g)
-    floor = g + MIN_SPREAD
+    shocks = correlated_shocks(rng, n, [growth_sd, margin_sd, wacc_sd, g_sd])
 
-    growth = np.clip(a.growth() + rng.normal(0.0, growth_sd, (n, 1)), -0.5, 2.0)
-    margins = np.clip(a.margins() + rng.normal(0.0, margin_sd, (n, 1)), -0.5, 0.9)
-    mode = max(wacc, floor)
-    waccs = np.maximum(
-        rng.triangular(mode - wacc_half_width, mode, mode + wacc_half_width, n), floor)
+    growth = np.clip(a.growth() + shocks[:, [0]], -0.5, 2.0)
+    margins = np.clip(a.margins() + shocks[:, [1]], -0.5, 0.9)
+    terminal_g = np.clip(clamp_g(a.terminal_g) + shocks[:, 3], G_MIN, G_MAX)
+    if a.terminal_roic is not None:  # a manual RONIC must stay above g
+        terminal_g = np.minimum(terminal_g, a.terminal_roic - 1e-4)
+    waccs = np.maximum(wacc + shocks[:, 2], terminal_g + MIN_SPREAD)
 
     values = run_core(base_revenue, a, bridge, growth.reshape(n, YEARS),
-                      margins, waccs, np.full(n, g))["per_share"]
+                      margins, waccs, terminal_g)["per_share"]
     values = np.maximum(values, 0.0)  # limited liability: a share cannot be negative
 
     p10, p25, p50, p75, p90 = np.percentile(values, [10, 25, 50, 75, 90])

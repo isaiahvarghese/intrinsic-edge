@@ -55,7 +55,10 @@
       "current_liabilities": 169915,
       "cash": 36305,
       "short_term_investments": 20417,
-      "short_term_debt": 11903
+      "short_term_debt": 11903,
+      "net_ppe": 52084,
+      "goodwill": 0,
+      "intangibles": 20278
     }
   ],
   "notes": [
